@@ -22,14 +22,16 @@ This fork of [eljojo/estrella](https://github.com/eljojo/estrella) branches from
 **Document options:**
 - `"beep": true` sounds the buzzer after printing on ESC/POS printers (v0.3.0). Estrella never beeps otherwise, so a printer that beeps on every receipt is doing so from its own settings.
 - QR codes accept `cell_size` up to 16 (was 8), shrunk automatically to fit the paper (v0.4.0). StarPRNT still prints at most 8.
+- Banners take `"uppercase": true` to print their content in capitals, and `"wrap": true` to word-wrap long content onto more lines at the chosen size, instead of narrowing the text until it fits one line (v0.7.0). Both are off by default.
 
-## Templates (v0.4.0, v0.4.1, v0.5.0)
+## Templates (v0.4.0, v0.4.1, v0.5.0, v0.7.0)
 
 A Templates tab, now the first tab and the one shown on load. It fills JSON document templates from a form and previews and prints them. Templates are `*.json` files in a directory given with `--templates-dir`, re-read on every request. See "Templates" in the README for the format. In short:
 - Templates declare fields (`text`, `multiline`, `date`, `url`; optional or required). `{{name}}` placeholders fill from them and the built-in variables. `"when": "field"` drops a component when that field is empty.
 - Values are inserted after the JSON is parsed, so they can't break the document.
 - Mistakes in a template are reported when it's loaded, with where they are: unknown placeholders, misspelt field types, invalid components.
 - Files in the directory that aren't templates are listed in the tab with the reason.
+- The form clears after a successful print, ready for the next one (v0.7.0). A failed print keeps what was typed.
 - `examples/templates/` has an example.
 
 ## Running it
@@ -63,3 +65,5 @@ A Templates tab, now the first tab and the one shown on load. It fills JSON docu
 | v0.4.0 | Templates, larger QR codes, templates ConfigMap in the chart |
 | v0.4.1 | Nested markdown lists, upside-down placement, skipped template files explained |
 | v0.5.0 | Opens on the Templates tab |
+| v0.6.0 | Web UI usable on phones |
+| v0.7.0 | Banner `uppercase` and `wrap`, template form clears after printing |

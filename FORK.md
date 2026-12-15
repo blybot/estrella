@@ -51,7 +51,7 @@ A Templates tab, now the first tab and the one shown on load. It fills JSON docu
 ## Releases and CI
 
 - **Automatic releases.** Every push to `main` runs the checks, then releases if the commits since the last tag call for it (conventional commits: `feat` → minor, `fix`/`perf`/`refactor` → patch, `!` or `BREAKING CHANGE` → major). A release publishes the image and chart, then tags `vX.Y.Z` and creates a GitHub release. Dependency bumps and `docs:`/`ci:` commits don't release on their own. See `docs/releasing.md`.
-- **What gates a release.** The Helm chart tests (`scripts/test-helm-chart.sh`), the release versioning tests, and a container build plus smoke test that prints to a fake TCP printer (`scripts/smoke-test-image.sh`).
+- **What gates a release.** The Helm chart tests (`scripts/test-helm-chart.sh`), the release versioning tests, and a container build plus smoke test that prints to a fake TCP printer (`scripts/smoke-test-image.sh`), on both amd64 and arm64.
 - **Dropped from CI.** The Nix-based checks, and with them the `.deb`/apt packaging. Rust tests, clippy, rustfmt and the Playwright tests now run locally only (see `docs/releasing.md` for the commands). The Playwright tests serve `examples/templates`.
 
 ## Releases so far

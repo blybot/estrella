@@ -20,9 +20,18 @@ jobs:
       - name: Test release versioning
         run: scripts/test-next-version.sh
 
+  # The same architectures as the release, so every published image has been
+  # smoke-tested and the release builds start from a warm cache.
   image:
-    name: Container image
-    runs-on: ubuntu-24.04
+    name: Container image (${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -36,8 +45,8 @@ jobs:
           context: .
           load: true
           tags: estrella:check
-          cache-from: type=gha,scope=image-amd64
-          cache-to: type=gha,scope=image-amd64,mode=max
+          cache-from: type=gha,scope=image-${{ matrix.arch }}
+          cache-to: type=gha,scope=image-${{ matrix.arch }},mode=max
 
       - name: Smoke test image
         run: scripts/smoke-test-image.sh estrella:check

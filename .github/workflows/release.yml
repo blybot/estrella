@@ -24,6 +24,10 @@ env:
 jobs:
   check:
     uses: ./.github/workflows/check.yml
+    permissions:
+      contents: read
+      # Writes the image layer cache (see check.yml)
+      packages: write
 
   version:
     name: Decide version
@@ -91,8 +95,9 @@ jobs:
             org.opencontainers.image.version=${{ needs.version.outputs.version }}
             org.opencontainers.image.revision=${{ github.sha }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=gha,scope=image-${{ matrix.arch }}
-          cache-to: type=gha,scope=image-${{ matrix.arch }},mode=max
+          # Written by the check job for this commit; read-only here so the
+          # version-stamped build doesn't replace it.
+          cache-from: type=registry,ref=ghcr.io/${{ github.repository_owner }}/estrella:buildcache-${{ matrix.arch }}
 
       - name: Export digest
         run: |

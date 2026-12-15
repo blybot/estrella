@@ -32,7 +32,7 @@ New packages on ghcr.io are private by default. Make `estrella` and `helm/estrel
 | Job | Runner | What it does |
 |-----|--------|--------------|
 | `helm` | ubuntu-24.04 | `scripts/test-helm-chart.sh` and `scripts/test-next-version.sh` |
-| `image` (check) | ubuntu-24.04 (amd64), ubuntu-24.04-arm (arm64) | Builds the image for each release architecture (which compiles the Rust binary and frontend) and runs `scripts/smoke-test-image.sh` against a fake TCP printer. This also warms each architecture's layer cache for the release build |
+| `image` (check) | ubuntu-24.04 (amd64), ubuntu-24.04-arm (arm64) | Builds the image for each release architecture (which compiles the Rust binary and frontend) and runs `scripts/smoke-test-image.sh` against a fake TCP printer. On `main` it also writes each architecture's layer cache (`ghcr.io/blybot/estrella:buildcache-<arch>`), which pull requests and the release builds read. The cache lives in the registry because GitHub's Actions cache is evicted after 7 days unused |
 | `version` | ubuntu-24.04 | Decides the next version, or that there's nothing to release |
 | `image` (release) | ubuntu-24.04 / ubuntu-24.04-arm | Builds and pushes each architecture by digest |
 | `image-manifest` | ubuntu-24.04 | Combines the digests into the multi-arch `X.Y.Z` and `X.Y` tags |

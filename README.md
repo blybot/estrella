@@ -80,7 +80,7 @@ let json = serde_json::to_string(&doc)?;     // Same type serializes to JSON
 |-----------|-------------|
 | `Text` | Styled text (bold, center, invert, size 0–3, optional `font: "ibm"`) |
 | `Header` | Pre-styled centered bold header |
-| `Banner` | Framed text with box-drawing borders, auto-sizing (optional `font: "ibm"`) |
+| `Banner` | Framed text with box-drawing borders, auto-sizing (optional `font: "ibm"`, `uppercase: true`, and `wrap: true` to wrap long text onto more lines instead of narrowing it) |
 | `LineItem` | Left name + right price (e.g., "Coffee" ... "$4.50") |
 | `Total` | Right-aligned total line |
 | `Divider` | Horizontal line (dashed, solid, double, equals) |

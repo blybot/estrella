@@ -297,6 +297,18 @@ function BannerEditor({ comp, onUpdate }: EditorProps) {
           </select>
         </div>
       </div>
+      <div class="style-toggles">
+        <BoolToggle
+          label="Uppercase"
+          checked={!!comp.uppercase}
+          onChange={(v) => onUpdate({ uppercase: v || undefined })}
+        />
+        <BoolToggle
+          label="Wrap long text"
+          checked={!!comp.wrap}
+          onChange={(v) => onUpdate({ wrap: v || undefined })}
+        />
+      </div>
     </div>
   )
 }

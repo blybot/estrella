@@ -277,6 +277,14 @@ pub struct Banner {
     /// Optional custom font: "ibm" for IBM Plex Sans. When set, banner renders as raster.
     #[serde(default)]
     pub font: Option<String>,
+    /// Print the content in capitals. Default: false.
+    #[serde(default)]
+    pub uppercase: bool,
+    /// Word-wrap long content onto more lines at `size`, instead of narrowing
+    /// the text to fit one line. Ignored by the "rule" border and custom fonts.
+    /// Default: false.
+    #[serde(default)]
+    pub wrap: bool,
 }
 
 impl Default for Banner {
@@ -288,6 +296,8 @@ impl Default for Banner {
             bold: true,
             padding: 0,
             font: None,
+            uppercase: false,
+            wrap: false,
         }
     }
 }

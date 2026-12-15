@@ -95,13 +95,22 @@ impl Banner {
     ///
     /// Renders a box-drawing frame around the content text, auto-sizing
     /// the width to be as large as possible while fitting the content.
+    /// With `wrap`, the width stays at `size` and long content wraps instead.
     pub fn emit(&self, ops: &mut Vec<Op>) {
+        if self.uppercase {
+            let mut upper = self.clone();
+            upper.content = self.content.to_uppercase();
+            upper.uppercase = false;
+            upper.emit(ops);
+            return;
+        }
+
         if let Some(ref font_name) = self.font {
             self.emit_with_custom_font(font_name, ops);
             return;
         }
 
-        let (size, total_width) = Self::fit(self.content.len(), self.size, self.border);
+        let (size, total_width, lines) = self.layout();
         let [h, w] = size;
         let font = if h == 0 && w == 0 { Font::B } else { Font::A };
         let esc_h = h.saturating_sub(1);
@@ -118,11 +127,11 @@ impl Banner {
         }
 
         match self.border {
-            BorderStyle::Shadow => self.emit_shadow(ops, total_width),
+            BorderStyle::Shadow => self.emit_shadow(ops, total_width, &lines),
             BorderStyle::Rule => self.emit_rule(ops, total_width),
-            BorderStyle::Heading => self.emit_heading(ops, total_width),
-            BorderStyle::Tag => self.emit_tag(ops, total_width),
-            _ => self.emit_boxed(ops, total_width),
+            BorderStyle::Heading => self.emit_heading(ops, total_width, &lines),
+            BorderStyle::Tag => self.emit_tag(ops, &lines),
+            _ => self.emit_boxed(ops, total_width, &lines),
         }
 
         // Reset size if we changed it
@@ -134,8 +143,41 @@ impl Banner {
         }
     }
 
+    /// Choose the size and characters per line, and split the content into lines.
+    ///
+    /// Without `wrap` (or with the rule border), this is [`Banner::fit`] with the
+    /// content on one line. With `wrap`, the width stays at `size` and the
+    /// content is word-wrapped to the space inside the border.
+    fn layout(&self) -> ([u8; 2], usize, Vec<String>) {
+        if !self.wrap || self.border == BorderStyle::Rule {
+            let (size, total_width) = Self::fit(self.content.len(), self.size, self.border);
+            return (size, total_width, vec![self.content.clone()]);
+        }
+
+        let (size, total_width) = match self.size {
+            0 => ([0, 0], 64),
+            s => ([s, s], 48 / s as usize),
+        };
+        let usable = total_width.saturating_sub(Self::border_overhead(self.border));
+        (size, total_width, wrap_words(&self.content, usable))
+    }
+
+    /// Emit the content lines, bold if enabled.
+    fn emit_content(&self, ops: &mut Vec<Op>, lines: impl IntoIterator<Item = String>) {
+        if self.bold {
+            ops.push(Op::SetBold(true));
+        }
+        for line in lines {
+            ops.push(Op::Text(line));
+            ops.push(Op::Newline);
+        }
+        if self.bold {
+            ops.push(Op::SetBold(false));
+        }
+    }
+
     /// Emit a standard boxed banner (Single, Double, Heavy, Shade).
-    fn emit_boxed(&self, ops: &mut Vec<Op>, total_width: usize) {
+    fn emit_boxed(&self, ops: &mut Vec<Op>, total_width: usize, lines: &[String]) {
         let (tl, tr, bl, br, horiz, vert) = match self.border {
             BorderStyle::Single | BorderStyle::Mixed => (
                 '\u{250C}', '\u{2510}', '\u{2514}', '\u{2518}', '\u{2500}', '\u{2502}',
@@ -155,27 +197,13 @@ impl Banner {
         };
 
         let inner = total_width - 2;
-        let text = if self.content.len() > inner {
-            &self.content[..inner]
-        } else {
-            &self.content
-        };
-        let pad = inner.saturating_sub(text.len());
-        let pad_left = pad / 2;
-        let pad_right = pad - pad_left;
-
         let h_bar: String = std::iter::repeat_n(horiz, inner).collect();
         let top = format!("{}{}{}", tl, h_bar, tr);
         let bot = format!("{}{}{}", bl, h_bar, br);
         let empty_line = format!("{}{}{}", vert, " ".repeat(inner), vert);
-        let content_line = format!(
-            "{}{}{}{}{}",
-            vert,
-            " ".repeat(pad_left),
-            text,
-            " ".repeat(pad_right),
-            vert
-        );
+        let content_lines = lines
+            .iter()
+            .map(|line| format!("{}{}{}", vert, center_in(line, inner), vert));
 
         // Top border
         ops.push(Op::Text(top));
@@ -187,15 +215,7 @@ impl Banner {
             ops.push(Op::Newline);
         }
 
-        // Content line (bold if enabled)
-        if self.bold {
-            ops.push(Op::SetBold(true));
-        }
-        ops.push(Op::Text(content_line));
-        ops.push(Op::Newline);
-        if self.bold {
-            ops.push(Op::SetBold(false));
-        }
+        self.emit_content(ops, content_lines);
 
         // Padding lines below content
         for _ in 0..self.padding {
@@ -218,33 +238,20 @@ impl Banner {
     /// └──────────┘▓
     ///  ▓▓▓▓▓▓▓▓▓▓▓
     /// ```
-    fn emit_shadow(&self, ops: &mut Vec<Op>, total_width: usize) {
+    fn emit_shadow(&self, ops: &mut Vec<Op>, total_width: usize, lines: &[String]) {
         let shadow = '\u{2593}'; // ▓
 
         // Shadow takes 1 char on right, so the box is (total_width - 1) wide
         let box_width = total_width - 1;
         let inner = box_width - 2;
 
-        let text = if self.content.len() > inner {
-            &self.content[..inner]
-        } else {
-            &self.content
-        };
-        let pad = inner.saturating_sub(text.len());
-        let pad_left = pad / 2;
-        let pad_right = pad - pad_left;
-
         let h_bar: String = std::iter::repeat_n('\u{2500}', inner).collect();
         let top = format!("\u{250C}{}\u{2510}", h_bar);
         let bot_with_shadow = format!("\u{2514}{}\u{2518}{}", h_bar, shadow);
         let empty_with_shadow = format!("\u{2502}{}\u{2502}{}", " ".repeat(inner), shadow);
-        let content_line = format!(
-            "\u{2502}{}{}{}\u{2502}{}",
-            " ".repeat(pad_left),
-            text,
-            " ".repeat(pad_right),
-            shadow
-        );
+        let content_lines = lines
+            .iter()
+            .map(|line| format!("\u{2502}{}\u{2502}{}", center_in(line, inner), shadow));
         let shadow_bottom: String = format!(
             " {}",
             std::iter::repeat_n(shadow, box_width).collect::<String>()
@@ -260,15 +267,8 @@ impl Banner {
             ops.push(Op::Newline);
         }
 
-        // Content line (with shadow on right)
-        if self.bold {
-            ops.push(Op::SetBold(true));
-        }
-        ops.push(Op::Text(content_line));
-        ops.push(Op::Newline);
-        if self.bold {
-            ops.push(Op::SetBold(false));
-        }
+        // Content lines (with shadow on right)
+        self.emit_content(ops, content_lines);
 
         // Padding lines below content (with shadow on right)
         for _ in 0..self.padding {
@@ -302,28 +302,14 @@ impl Banner {
             "\u{2500}".repeat(right_rules),
         );
 
-        if self.bold {
-            ops.push(Op::SetBold(true));
-        }
-        ops.push(Op::Text(line));
-        ops.push(Op::Newline);
-        if self.bold {
-            ops.push(Op::SetBold(false));
-        }
+        self.emit_content(ops, [line]);
     }
 
-    /// Emit a heading-style banner: centered bold text + full-width rule below (2 lines).
-    fn emit_heading(&self, ops: &mut Vec<Op>, total_width: usize) {
-        // Centered text line
+    /// Emit a heading-style banner: centered bold text + full-width rule below.
+    fn emit_heading(&self, ops: &mut Vec<Op>, total_width: usize, lines: &[String]) {
+        // Centered text lines
         ops.push(Op::SetAlign(Alignment::Center));
-        if self.bold {
-            ops.push(Op::SetBold(true));
-        }
-        ops.push(Op::Text(self.content.clone()));
-        ops.push(Op::Newline);
-        if self.bold {
-            ops.push(Op::SetBold(false));
-        }
+        self.emit_content(ops, lines.iter().cloned());
 
         // Full-width rule below
         ops.push(Op::SetAlign(Alignment::Left));
@@ -332,18 +318,13 @@ impl Banner {
         ops.push(Op::Newline);
     }
 
-    /// Emit a tag-style banner: `■ TEXT` (single line, left-aligned).
-    fn emit_tag(&self, ops: &mut Vec<Op>, _total_width: usize) {
-        let line = format!("\u{25A0} {}", self.content);
-
-        if self.bold {
-            ops.push(Op::SetBold(true));
-        }
-        ops.push(Op::Text(line));
-        ops.push(Op::Newline);
-        if self.bold {
-            ops.push(Op::SetBold(false));
-        }
+    /// Emit a tag-style banner: `■ TEXT` (left-aligned; wrapped lines indent under the text).
+    fn emit_tag(&self, ops: &mut Vec<Op>, lines: &[String]) {
+        let tagged = lines.iter().enumerate().map(|(i, line)| {
+            let prefix = if i == 0 { "\u{25A0} " } else { "  " };
+            format!("{prefix}{line}")
+        });
+        self.emit_content(ops, tagged);
     }
 
     /// Emit a banner with custom font: render the banner frame using standard
@@ -355,6 +336,7 @@ impl Banner {
         let mut banner_ops = Vec::new();
         let mut plain_banner = self.clone();
         plain_banner.font = None;
+        plain_banner.wrap = false;
         plain_banner.content = " ".repeat(self.content.len());
         plain_banner.emit(&mut banner_ops);
 
@@ -432,12 +414,7 @@ impl Banner {
     /// Returns `([h, w], total_chars_per_line)`.
     /// Cascades width from `max_size` down to 1, then falls back to Font B.
     pub fn fit(content_len: usize, max_size: u8, border: BorderStyle) -> ([u8; 2], usize) {
-        let border_overhead = match border {
-            BorderStyle::Shadow => 3, // left + right + shadow column
-            BorderStyle::Tag => 2,    // "■ " prefix
-            BorderStyle::Rule | BorderStyle::Heading => 0, // rules fill remaining space
-            _ => 2,                   // left + right
-        };
+        let border_overhead = Self::border_overhead(border);
 
         // Try each width from max down to 1 (Font A with ESC i)
         for w in (1..=max_size).rev() {
@@ -451,6 +428,74 @@ impl Banner {
         // Font B fallback: 64 chars per line
         ([0, 0], 64)
     }
+
+    /// Characters per line the border takes from the content.
+    fn border_overhead(border: BorderStyle) -> usize {
+        match border {
+            BorderStyle::Shadow => 3, // left + right + shadow column
+            BorderStyle::Tag => 2,    // "■ " prefix
+            BorderStyle::Rule | BorderStyle::Heading => 0, // rules fill remaining space
+            _ => 2,                   // left + right
+        }
+    }
+}
+
+/// Center `text` in `width` columns, truncating it if it is too long.
+fn center_in(text: &str, width: usize) -> String {
+    let text: String = text.chars().take(width).collect();
+    let pad = width - text.chars().count();
+    let pad_left = pad / 2;
+    format!(
+        "{}{}{}",
+        " ".repeat(pad_left),
+        text,
+        " ".repeat(pad - pad_left)
+    )
+}
+
+/// Word-wrap `text` into lines of at most `width` characters.
+///
+/// Words longer than a line are broken across lines. Always returns at least one line.
+fn wrap_words(text: &str, width: usize) -> Vec<String> {
+    let width = width.max(1);
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    let mut line_len = 0;
+
+    for word in text.split_whitespace() {
+        let mut chars: Vec<char> = word.chars().collect();
+        // Break words that can't fit on a line of their own
+        while chars.len() > width {
+            if line_len > 0 {
+                lines.push(std::mem::take(&mut line));
+                line_len = 0;
+            }
+            lines.push(chars.drain(..width).collect());
+        }
+        if chars.is_empty() {
+            continue;
+        }
+        let needed = if line_len == 0 {
+            chars.len()
+        } else {
+            line_len + 1 + chars.len()
+        };
+        if needed > width {
+            lines.push(std::mem::take(&mut line));
+            line_len = 0;
+        }
+        if line_len > 0 {
+            line.push(' ');
+            line_len += 1;
+        }
+        line.extend(chars.iter());
+        line_len += chars.len();
+    }
+
+    if line_len > 0 || lines.is_empty() {
+        lines.push(line);
+    }
+    lines
 }
 
 // ============================================================================
@@ -851,6 +896,154 @@ mod tests {
         let (size, total) = Banner::fit(5, 0, BorderStyle::Single);
         assert_eq!(size, [0, 0]);
         assert_eq!(total, 64);
+    }
+
+    fn banner_texts(banner: &Banner) -> Vec<String> {
+        let mut ops = Vec::new();
+        banner.emit(&mut ops);
+        ops.into_iter()
+            .filter_map(|op| match op {
+                Op::Text(s) => Some(s),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn test_banner_uppercase() {
+        let banner = Banner {
+            content: "Buy milk".into(),
+            uppercase: true,
+            ..Default::default()
+        };
+        assert!(banner_texts(&banner).iter().any(|s| s.contains("BUY MILK")));
+
+        let banner = Banner::new("Buy milk");
+        assert!(banner_texts(&banner).iter().any(|s| s.contains("Buy milk")));
+    }
+
+    #[test]
+    fn test_banner_uppercase_json_defaults_off() {
+        let banner: Banner = serde_json::from_str(r#"{"content": "x"}"#).unwrap();
+        assert!(!banner.uppercase);
+        assert!(!banner.wrap);
+    }
+
+    #[test]
+    fn test_banner_without_wrap_narrows() {
+        // 31 chars at size 2: doesn't fit 2×2 (22 usable), so the width drops to 2×1
+        let banner = Banner {
+            content: "Replace the bathroom fan filter".into(),
+            size: 2,
+            ..Default::default()
+        };
+        let mut ops = Vec::new();
+        banner.emit(&mut ops);
+        assert!(ops.contains(&Op::SetSize {
+            height: 1,
+            width: 0
+        }));
+    }
+
+    #[test]
+    fn test_banner_wrap_keeps_size_and_wraps_words() {
+        let banner = Banner {
+            content: "Replace the bathroom fan filter".into(),
+            size: 2,
+            border: BorderStyle::Double,
+            wrap: true,
+            ..Default::default()
+        };
+        let mut ops = Vec::new();
+        banner.emit(&mut ops);
+        assert!(ops.contains(&Op::SetSize {
+            height: 1,
+            width: 1
+        }));
+
+        let texts = banner_texts(&banner);
+        assert_eq!(
+            texts,
+            vec![
+                format!("\u{2554}{}\u{2557}", "\u{2550}".repeat(22)),
+                "\u{2551} Replace the bathroom \u{2551}".to_string(),
+                "\u{2551}      fan filter      \u{2551}".to_string(),
+                format!("\u{255A}{}\u{255D}", "\u{2550}".repeat(22)),
+            ]
+        );
+    }
+
+    #[test]
+    fn test_banner_wrap_short_content_matches_unwrapped() {
+        let plain = Banner {
+            content: "SHORT".into(),
+            size: 2,
+            ..Default::default()
+        };
+        let wrapped = Banner {
+            wrap: true,
+            ..plain.clone()
+        };
+        let (mut a, mut b) = (Vec::new(), Vec::new());
+        plain.emit(&mut a);
+        wrapped.emit(&mut b);
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn test_banner_wrap_padding_surrounds_all_lines() {
+        let banner = Banner {
+            content: "one two".into(),
+            size: 3,
+            padding: 1,
+            wrap: true,
+            ..Default::default()
+        };
+        let texts = banner_texts(&banner);
+        // top, padding, "one two" fits in 14, padding, bottom
+        assert_eq!(texts.len(), 5);
+
+        let banner = Banner {
+            content: "alpha beta gamma".into(),
+            ..banner
+        };
+        let texts = banner_texts(&banner);
+        // top, padding, "alpha beta", "gamma", padding, bottom
+        assert_eq!(texts.len(), 6);
+        assert!(texts[2].contains("alpha beta"));
+        assert!(texts[3].contains("gamma"));
+        assert!(texts[4].trim_matches('\u{2502}').trim().is_empty());
+    }
+
+    #[test]
+    fn test_banner_wrap_tag_indents_continuation() {
+        let banner = Banner {
+            content: "alpha beta gamma".into(),
+            size: 3,
+            border: BorderStyle::Tag,
+            wrap: true,
+            ..Default::default()
+        };
+        // 16 chars/line, 14 usable after the "■ " prefix
+        assert_eq!(
+            banner_texts(&banner),
+            vec!["\u{25A0} alpha beta", "  gamma"]
+        );
+    }
+
+    #[test]
+    fn test_wrap_words() {
+        assert_eq!(wrap_words("", 5), vec![""]);
+        assert_eq!(wrap_words("a b c", 3), vec!["a b", "c"]);
+        assert_eq!(wrap_words("  spaced   out  ", 20), vec!["spaced out"]);
+        assert_eq!(
+            wrap_words("ab abcdefgh c", 4),
+            vec!["ab", "abcd", "efgh", "c"]
+        );
+        assert_eq!(
+            wrap_words("caf\u{e9} cr\u{e8}me", 5),
+            vec!["caf\u{e9}", "cr\u{e8}me"]
+        );
     }
 
     #[test]

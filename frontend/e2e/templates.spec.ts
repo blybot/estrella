@@ -40,4 +40,28 @@ test.describe('Templates tab', () => {
     await page.click('button[type="submit"]')
     await expect(page.locator('.error-hint')).toHaveText('required')
   })
+
+  test('clears the form after a successful print', async ({ page }) => {
+    // Answer the print request here so no printer is needed.
+    await page.route('**/api/templates/notice/print', (route) =>
+      route.fulfill({ json: { success: true, message: 'Printed!' } })
+    )
+    await page.fill('#template-field-title', 'Hello')
+    await page.fill('#template-field-message', 'Some details')
+    await page.click('button[type="submit"]')
+    await expect(page.locator('.success')).toHaveText('Printed!')
+    await expect(page.locator('#template-field-title')).toHaveValue('')
+    await expect(page.locator('#template-field-message')).toHaveValue('')
+    await expect(page.locator('.error-hint')).toHaveCount(0)
+  })
+
+  test('keeps the form when printing fails', async ({ page }) => {
+    await page.route('**/api/templates/notice/print', (route) =>
+      route.fulfill({ status: 500, json: { success: false, error: 'Printer offline' } })
+    )
+    await page.fill('#template-field-title', 'Hello')
+    await page.click('button[type="submit"]')
+    await expect(page.locator('form > .error')).toHaveText('Printer offline')
+    await expect(page.locator('#template-field-title')).toHaveValue('Hello')
+  })
 })

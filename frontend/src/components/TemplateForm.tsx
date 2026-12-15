@@ -144,6 +144,10 @@ export function TemplateForm() {
     try {
       const result = await printTemplate(template.id, values.value)
       if (result.success) {
+        // Clear the form for the next print
+        values.value = {}
+        fieldErrors.value = {}
+        attemptedPrint.value = false
         status.value = { type: 'success', message: result.message || 'Printed!' }
       } else {
         fieldErrors.value = result.errors ?? {}

@@ -49,12 +49,6 @@
     { "line_item": "Avocados x3", "price": 3.60 },
     { "total": 10.89 },
 
-    { "divider": "dashed" },
-    { "text": "xkcd: Early Arthropods", "bold": true, "center": true },
-    { "image": "https://imgs.xkcd.com/comics/early_arthropods.png" },
-    { "text": "\u0027Ugh, I\u0027m never going to be like spiders. My descendants will all just be normal arthropods who mind their own busines and don\u0027t do anything weird.\u0027 --The ancestor of a bunch of eusocial insects", "size": 0, "center": true},
-    { "spacer_mm": 3 },
-
     { "divider": "double" },
     { "text": "\u00ab Have a great day, {{name}}! \u00bb", "center": true, "bold": true },
     { "spacer_mm": 2 }

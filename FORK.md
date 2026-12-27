@@ -67,3 +67,4 @@ A Templates tab, now the first tab and the one shown on load. It fills JSON docu
 | v0.5.0 | Opens on the Templates tab |
 | v0.6.0 | Web UI usable on phones |
 | v0.7.0 | Banner `uppercase` and `wrap`, template form clears after printing |
+| v0.7.1 | No built-in images downloaded: the `image` pattern has no default or random URL, and the JSON tab sample has no image |

@@ -14,19 +14,16 @@ use super::{ParamSpec, ParamType, Pattern};
 use crate::document::resolve::fetch_image_with_ctx;
 use crate::render::context::RenderContext;
 
-/// Default fallback image URL (used when no URL is specified).
-const DEFAULT_IMAGE_URL: &str =
-    "https://upload.wikimedia.org/wikipedia/en/6/61/Attempted_restoration_of_Ecce_Homo.jpg";
-
 /// A pattern that renders an image from a URL.
 ///
 /// Set the URL via `set_param("url", "https://...")`, then call `prepare()`
 /// to download and process the image. After preparation, `intensity()` reads
 /// from a pre-computed grayscale buffer.
 ///
-/// If no URL is set, falls back to a default image so the pattern is always
-/// renderable (useful in the composer where a layer is added before a URL is entered).
-#[derive(Debug, Clone)]
+/// With no URL set, the pattern renders blank and downloads nothing, so it stays
+/// renderable in the composer before a URL is entered. Estrella never fetches an
+/// image the user didn't ask for.
+#[derive(Debug, Clone, Default)]
 pub struct ImagePattern {
     url: String,
     /// Pre-rendered intensity buffer (populated by prepare()).
@@ -35,27 +32,14 @@ pub struct ImagePattern {
     prepared_dims: Option<(usize, usize)>,
 }
 
-impl Default for ImagePattern {
-    fn default() -> Self {
-        Self {
-            url: DEFAULT_IMAGE_URL.to_string(),
-            buffer: None,
-            prepared_dims: None,
-        }
-    }
-}
-
 impl ImagePattern {
     pub fn golden() -> Self {
         Self::default()
     }
 
+    /// The URL is the pattern's only param, so there's nothing to randomize.
     pub fn random() -> Self {
-        Self {
-            url: "https://picsum.photos/800/576".to_string(),
-            buffer: None,
-            prepared_dims: None,
-        }
+        Self::default()
     }
 
     /// Convert a DynamicImage to a grayscale intensity buffer at given dimensions.
@@ -107,6 +91,13 @@ impl Pattern for ImagePattern {
             return Ok(());
         }
 
+        // No URL: render blank rather than download anything
+        if self.url.is_empty() {
+            self.buffer = None;
+            self.prepared_dims = None;
+            return Ok(());
+        }
+
         // Fetch image (uses context's HTTP client and cache)
         let image = fetch_image_with_ctx(&self.url, ctx)
             .await
@@ -145,5 +136,38 @@ impl Pattern for ImagePattern {
             param_type: ParamType::Text,
             description: Some("URL of the image to render"),
         }]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_and_random_have_no_url() {
+        assert_eq!(
+            ImagePattern::default().list_params(),
+            vec![("url", String::new())]
+        );
+        assert_eq!(
+            ImagePattern::random().list_params(),
+            vec![("url", String::new())]
+        );
+    }
+
+    #[tokio::test]
+    async fn prepare_without_url_renders_blank_without_fetching() {
+        // A client whose every request fails, so any fetch attempt would error
+        let ctx = RenderContext::new(
+            reqwest::Client::builder()
+                .proxy(reqwest::Proxy::all("http://127.0.0.1:9").unwrap())
+                .build()
+                .unwrap(),
+            Default::default(),
+            Default::default(),
+        );
+        let mut pattern = ImagePattern::default();
+        pattern.prepare(8, 4, &ctx).await.unwrap();
+        assert_eq!(pattern.intensity(3, 2, 8, 4), 0.0);
     }
 }
